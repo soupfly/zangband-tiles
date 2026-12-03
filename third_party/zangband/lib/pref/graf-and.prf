@@ -1,0 +1,6 @@
+# File: graf-and.prf -- Android front end graphics (Dungeon Crawl tiles in 32x32 mode)
+
+?:[EQU $GRAF david]
+%:graf-dvg.prf
+
+?:1

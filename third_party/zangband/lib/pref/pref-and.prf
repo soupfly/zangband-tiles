@@ -1,0 +1,10 @@
+# File: pref-and.prf -- Android front end options
+
+# Keep the map centred on the player (the app shows a zoomed view around them)
+Y:center_player
+# Centring scrolls the map every step; don't treat that as a disturbance
+X:disturb_panel
+# Open doors and pick things up with fewer questions
+Y:easy_open
+Y:easy_disarm
+Y:quick_messages

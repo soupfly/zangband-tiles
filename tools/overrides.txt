@@ -1,0 +1,16 @@
+# Hand-picked tiles that win over every automatic match.
+# One per line:   KIND:<name or index> = <crawl tile>
+#   KIND: R monster, K item, F terrain, T field (trap/door/shop)
+#   <crawl tile>: path under third_party/crawl-tiles/Dungeon Crawl Stone Soup Full/
+#                 without ".png" (e.g. monster/animals/wolf), or just a tile name.
+# Then rerun:  python3 -I tools/make_tiles.py --install
+#
+# Examples:
+# R:Grip, Farmer Maggot's Dog = monster/animals/jackal
+# R:Smaug the Golden = monster/dragons/golden_dragon
+# K:Phial = item/misc/misc_phial
+
+R:Smaug the Golden = monster/dragons/golden_dragon
+R:Ancalagon the Black = monster/dragons/shadow_dragon
+R:Tiamat, Celestial Dragon of Evil = monster/unique/tiamat
+R:Scylla = monster/dragons/hydra

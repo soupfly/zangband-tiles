@@ -1,0 +1,103 @@
+# Zangband + Crawl tiles
+
+Goal: an Android app of Zangband with tap controls and Dungeon Crawl Stone Soup tiles.
+
+## What's here
+- `downloads/` — original files as downloaded (checksums verified against Debian's .dsc)
+  - `zangband/` — Zangband 2.7.5pre1 source + Debian's fixes (from Launchpad/Ubuntu)
+  - `tiles/dcss-full.zip` — Dungeon Crawl Stone Soup Full tileset, CC0 (opengameart.org/content/dungeon-crawl-32x32-tiles)
+- `third_party/zangband/` — unpacked source with Debian patches applied,
+  EXCEPT `900_pathnames.diff` (reversed: it hard-codes /var/games, which breaks local and Android use)
+- `third_party/crawl-tiles/` — the ~6000 individually named 32x32 PNGs
+
+## Desktop build (test bed)
+    cd third_party/zangband
+    ./configure --with-x --without-gtk --without-tcltk
+    touch configure; touch makefile src/autoconf.h   # stops make re-running autoconf (not installed)
+    nice make -j2
+    ./zangband -mx11            # text mode; run from this folder so it finds lib/
+    ANGBAND_X11_FONT_0=12x24 ./zangband -g -t -mx11 -- -b32 -s -n1   # Crawl tiles (24x24 on screen)
+  -g graphics, -t double-wide tiles, -b32 = 32x32 sheet, -s no smoothing (avoids pink edges), -n1 one window.
+
+## Tile mapping
+    python3 -I tools/make_tiles.py --install
+- Builds `build/tiles/32x32.bmp` + `32x32.png` (sheet) and `graf-dvg.prf` (mapping); `--install` copies
+  them into `third_party/zangband/lib`.
+- `build/tiles/report.tsv` says how each monster/item/terrain/field was matched;
+  `build/tiles/review-*.png` are contact sheets for checking by eye.
+- Fix a bad match: add a line to `tools/overrides.txt` (e.g. `R:Smaug the Golden = monster/dragons/golden_dragon`).
+  Bigger rules live in `tools/tables.py`.
+- Match order for monsters: override > exact Crawl name > tail of the name > word table > default per symbol.
+  People (p/h/t) without an exact match are built from Crawl paper-doll parts (base + body + weapon + hat).
+  Fallback tiles get recoloured when the name has a colour word ("White jelly").
+- Floors/walls get 3 tiles each (normal, remembered-dark, torch-lit) for the engine's lighting.
+- Spell bolts are our own simple glow shapes in the 16 game colours (Crawl bolts don't match Zangband's 5 directions).
+- Player: 11 classes x 31 races at rows 36-46 (VARIABLE_PLAYER_GRAPH), Crawl body + class gear.
+
+## Engine changes (third_party/zangband/src)
+- `z-config.h`: VARIABLE_PLAYER_GRAPH on (player tile by race/class).
+- `maid-grf.c`: dark/lit floor tiles also in 32x32 mode; fixed the stale player-graph code (missing `;`, `p_ptr->rp.*`).
+- `maid-x11.c`: fast colour path on TrueColor displays (sheet loaded in 3 s instead of minutes); BMP B,G,R order fix.
+- `main-x11.c`: transparency check used `arg_graphics` instead of `use_graphics`.
+- `wizard2.c`: debug jump (Ctrl-A j) works before the dungeon was visited.
+
+## Testing on the desktop without touching other windows
+    Xephyr :5 -screen 1000x620 -ac -no-host-grab &      # nested X display
+    (cd third_party/zangband && DISPLAY=:5 ANGBAND_X11_FONT_0=12x24 ./zangband -g -t -mx11 -- -b32 -s -n1 &)
+    tools/xtest.sh shot.png 'keys{Return}{ctrl+a}'     # type into :5 and screenshot it
+Debug: Ctrl-A then j (jump to level), m (map), w (light level), d (detect). Test character only.
+
+## Android app (android/)
+    tools/prepare_android_assets.sh                 # copy lib/ data + tiles-alpha.png into the app
+    cd android && nice ./gradlew --offline --no-daemon assembleDebug
+    # -> android/app/build/outputs/apk/debug/app-debug.apk
+- C bridge: `android/app/src/main/cpp/main-android.c` (+ CMakeLists.txt that compiles third_party/zangband/src).
+  The game runs on its own thread; each screen refresh copies the term buffer into a frame the Kotlin
+  `GameView` draws. Taps travel (BFS over the remembered map, stops on `disturb()` via `travel_disturbed`),
+  long-press describes a square, `nativeSave` saves quietly at the command prompt (on app pause).
+- Kotlin: `Game.kt` (JNI), `MainActivity.kt` (action bar, menus, data install), `GameView.kt` (map/text drawing, touch).
+- Android prefs: `lib/pref/pref-and.prf` (center_player, no disturb_panel), `graf-and.prf` (loads graf-dvg.prf).
+- Needs build-tools 36.0.0 (AGP 9.2.1). Savefile: files/lib/save/1000.PLAYER.
+
+## Testing the C side without a phone
+    tools/jnitest/build.sh                         # desktop build of the same bridge as a JNI library
+    cd tools/jnitest && javac -d classes src/com/zangtiles/*.java
+    java -cp classes com.zangtiles.Harness out/libzangband.so <lib dir copy> ../../build/tiles/tiles-alpha.png <outdir> 'k:\n' shot:title tapr:-8,4 shot:walk save
+Steps: k:<keys> (\e Esc, \n Enter), tap:x,y, tapr:dx,dy (relative to player), look:x,y / look:r1,r0, save, ctx, shot:name.
+
+## How tiles plug in
+- Zangband's "David Gervais" mode is a 32x32 tile mode: it loads `lib/xtra/graf/32x32.bmp`
+  and the mapping `lib/pref/graf-dvg.prf`. Neither file ships with the game, so we generate both.
+- Mapping lines: `R:<monster>:0xRR/0xCC`, `K:<object kind>:...`, `F:<feature>:...`, `S:...`
+  where attr = 0x80 + tile row and char = 0x80 + tile column in the sheet (see `graf-new.prf` for the 16x16 version).
+
+## Licences
+- Zangband: Moria/Angband licence, which is non-free (you can't sell it). Fine for personal use.
+- Crawl tiles: CC0. Do NOT mix in Denzi's tiles (CC-BY-SA).
+
+## Phone testing (Galaxy A15, 0.2.0)
+
+Install and drive over Wi-Fi adb: `adb connect 192.168.0.22:<port>` (the phone was already
+paired; `adb pair` failed but connect worked). `adb exec-out screencap -p > x.png` for
+screenshots, `adb shell input tap X Y` / `input keyevent 66` (Enter) to play.
+
+Problems found only on the real phone, all fixed:
+- seccomp kills `setregid()`: SAFE_SETUID is off on `__ANDROID__` (z-config.h).
+- aapt drops dotfiles, so `.keep` never reaches the APK: AssetInstaller creates
+  apex/bone/data/info/save/user itself.
+- SAVEFILE_MUTABLE renamed the savefile to the character's name: off on Android (files.c),
+  so it is always lib/save/1000.PLAYER.
+- Saving only ran at the command prompt; now any time a character is in play.
+- Bar buttons stole hardware-key focus; text menus over the map are cropped and
+  spaced out to finger-sized rows; shops get Buy/Sell/Examine/Next/Leave buttons.
+
+## 0.2.1: readable lists
+
+- One-column lists (inventory, shops, spell lists) are reflowed by GameView.drawReflow at a
+  bigger size (~9dp per character, pinch in a menu to change; saved in prefs "view"):
+  label + name on the left, number columns right-aligned with their gaps evenly squeezed,
+  long names wrapped. Multi-column screens (birth menus, character sheet) keep the
+  80-column layout. A "1)" inside "(Page 1)" is not a label: labels count only at line start.
+- Shop help lines ("You may: ESC) ...") are hidden; the buttons do the same.
+- CTX_UNDER 3 = standing on a shop door -> "Enter" button (steps off and back on, using
+  CTX_FREEDIR, an empty neighbour direction from the C side). There is no enter-store key.

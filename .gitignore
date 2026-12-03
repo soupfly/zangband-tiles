@@ -1,0 +1,25 @@
+# Originals as downloaded, build output, release copies
+downloads/
+build/
+*.apk
+*.log
+__pycache__/
+
+# JNI test bed output
+tools/jnitest/out/
+tools/jnitest/classes/
+
+# Zangband desktop build output
+third_party/zangband/zangband
+third_party/zangband/config.status
+third_party/zangband/autom4te.cache/
+*.o
+third_party/zangband/lib/data/*.raw
+third_party/zangband/lib/save/*
+third_party/zangband/lib/apex/*
+third_party/zangband/lib/bone/*
+third_party/zangband/lib/user/*
+!third_party/zangband/lib/*/makefile.zb
+!third_party/zangband/lib/*/delete.me
+third_party/zangband/src/lua/tolua
+third_party/zangband/lib/xtra/graf/32x32.bmp
