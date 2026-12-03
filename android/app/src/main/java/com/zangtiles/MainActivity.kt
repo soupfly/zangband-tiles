@@ -292,7 +292,9 @@ class MainActivity : Activity(), Game.Listener {
 
 /** Copies the game's data files out of the APK the first time (and after updates). */
 object AssetInstaller {
-    private const val VERSION = 2
+    // Re-copy the game files whenever the app is updated (tile mapping, help files...)
+    private fun version(act: Activity) =
+        "3-" + act.packageManager.getPackageInfo(act.packageName, 0).longVersionCode
 
     // Folders the game writes to. They're empty in the APK, so the packer leaves them out.
     private val WRITABLE = listOf("apex", "bone", "data", "info", "save", "user")
@@ -301,12 +303,13 @@ object AssetInstaller {
         val lib = File(act.filesDir, "lib")
         for (d in WRITABLE) File(lib, d).mkdirs()
         val marker = File(lib, ".installed")
-        if (marker.exists() && marker.readText().trim() == VERSION.toString()) return lib.path
+        val version = version(act)
+        if (marker.exists() && marker.readText().trim() == version) return lib.path
 
         copyDir(act, "lib", lib)
         // Compiled data is rebuilt from lib/edit by the game when missing
         File(lib, "data").listFiles()?.forEach { if (it.name.endsWith(".raw")) it.delete() }
-        marker.writeText(VERSION.toString())
+        marker.writeText(version)
         return lib.path
     }
 

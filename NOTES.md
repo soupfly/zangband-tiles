@@ -120,3 +120,11 @@ Problems found only on the real phone, all fixed:
 - With `always_pickup` on (the default), `g` means "stay WITHOUT picking up" and `,` picks up,
   so the Pick up button now sends `,`. Stepping onto an item asks "Pick up X? [y/n/k]";
   the Yes/No bar now matches any "[y/n" prompt.
+
+## 0.3.2: corpse tiles
+- The engine's `set_corpse_size()` adds 1-6 to a corpse/skeleton field's tile column by monster
+  size (old tile sets had 7 corpse pictures in a row). make_tiles.py now gives both fields
+  7 tiles in a row, shrinking the picture for small monsters (`CORPSE_SCALE`). Before, corpses
+  showed the next tiles along the sheet, often potions.
+- AssetInstaller now re-copies lib/ whenever the app's versionCode changes, so prf and help
+  changes reach phones that already have the game.

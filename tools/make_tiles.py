@@ -293,6 +293,22 @@ def tint(img, rgb):
     return out
 
 
+# Corpse size (field.lua corpse_type: 0 = dragons .. 6 = ants, bats, rats) -> scale
+CORPSE_SCALE = [1.0, 1.0, 0.95, 0.85, 0.75, 0.65, 0.55]
+
+
+def corpse_sizes(img):
+    """7 keyed tiles: the corpse drawn smaller for smaller monsters, sitting on the floor."""
+    out = []
+    for k in CORPSE_SCALE:
+        n = max(8, round(TILE * k))
+        small = img.resize((n, n), Image.LANCZOS) if n != TILE else img
+        t = Image.new('RGBA', (TILE, TILE))
+        t.alpha_composite(small, ((TILE - n) // 2, TILE - n - (TILE - n) // 4))
+        out.append(keyed(t))
+    return out
+
+
 def keyed(img):
     """RGBA -> RGB with the transparency colour where alpha is low."""
     out = Image.new('RGB', img.size, KEY)
@@ -483,6 +499,10 @@ def main():
             continue
         if 'FEAT' in t['flags']:
             a, c = terrain_tiles(rel, 'floor', 'TRANS' in t['flags'])
+        elif t['name'] in ('corpse', 'skeleton'):
+            # set_corpse_size() (fields.c) adds 1-6 to the tile column by the
+            # monster's size, so these need 7 tiles in a row: base + 6 sizes.
+            a, c = sheet.add(('corpse', rel), lambda r=rel: corpse_sizes(load(r)), 7)
         else:
             a, c = obj_tile(rel)
         prf.append(f"T:{t['idx']}:0x{a:02X}/0x{c:02X}")
