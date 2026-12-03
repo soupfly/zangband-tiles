@@ -128,3 +128,18 @@ Problems found only on the real phone, all fixed:
   showed the next tiles along the sheet, often potions.
 - AssetInstaller now re-copies lib/ whenever the app's versionCode changes, so prf and help
   changes reach phones that already have the game.
+
+## 0.3.3: spell animations
+- `delay_factor` is 0 in every savefile, which skipped all bolt/ball/breath animations (the bridge
+  only publishes a frame on a non-zero TERM_XTRA_DELAY). main-android.c sets it to 3 (27 ms per
+  step) once a game is loaded, if it is 0.
+- `print_rel()` (maid-grf.c) queued the effect tile as both the top and the terrain layer, so
+  effects showed on black squares; it now keeps the terrain already on screen.
+- In tile modes `spell_color()` returns Adam Bolt sheet slots (0 fire, 1 cold, 2 elec, 3 poison,
+  4 acid/water, 5 disenchant, 6 light, 7 dark/nether, 8 shards, 9 sound/force, 11 plasma, 12 nexus,
+  14 mana, 15 missiles), not terminal colours: `BOLT_RGB` in make_tiles.py follows that. Balls are
+  full-tile flame patches so a breath reads as one cloud; bolts run edge to edge.
+- Harness: `zoom:name,cols,rows[,cell]` close-up around the player, and
+  `burst:name,ms,cols,rows,keys` saves every new frame while an animation plays.
+  Staging scenes: Ctrl-A debug commands (`0<r_idx>\n` then Ctrl-A `n` summons a monster next to
+  you, `j` jump, `e` edit stats/exp, `p` phase door, `w` light level). Wake monsters with `+<dir>`.

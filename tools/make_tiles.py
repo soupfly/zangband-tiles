@@ -14,6 +14,7 @@ Usage: python3 -I tools/make_tiles.py [--install]
 """
 import math
 import os
+import random
 import re
 import shutil
 import sys
@@ -347,19 +348,57 @@ def torchlit(img):
     return Image.blend(out, warm, 0.12)
 
 
+# Spell effect colours. In tile modes spells1.c spell_color() returns slots that follow
+# the old Adam Bolt sheet (0 fire, 1 cold, 3 poison...), not terminal colours; chaos and
+# nuke use mh_attr(), which returns terminal colours, so the spare slots stay colourful.
+BOLT_RGB = [
+    (255, 110, 20),   # 0 fire, meteor, hellfire
+    (190, 230, 255),  # 1 cold, ice
+    (255, 235, 70),   # 2 lightning
+    (90, 220, 60),    # 3 poison
+    (60, 160, 255),   # 4 acid, water
+    (200, 90, 255),   # 5 disenchant, disintegrate
+    (255, 250, 190),  # 6 light
+    (130, 40, 170),   # 7 dark, nether, death ray
+    (175, 120, 70),   # 8 shards
+    (225, 225, 235),  # 9 sound, force, time, psi
+    (220, 60, 230),   # 10 (violet)
+    (255, 170, 110),  # 11 plasma
+    (235, 60, 140),   # 12 nexus
+    (120, 255, 120),  # 13 (light green)
+    (130, 150, 255),  # 14 mana
+    (215, 205, 175),  # 15 missiles, arrows, rockets
+]
+
+
 def bolt(color, kind):
     """A simple glowing bolt / ball in a Zangband spell colour (our own art)."""
     big = Image.new('RGBA', (TILE * 4, TILE * 4), (0, 0, 0, 0))
     d = ImageDraw.Draw(big)
     c = 64
     if kind == '*':
-        d.ellipse((c - 40, c - 40, c + 40, c + 40), fill=color + (200,))
-        d.ellipse((c - 18, c - 18, c + 18, c + 18), fill=(255, 255, 255, 230))
+        # A square of flickering energy that fills the tile, so neighbouring
+        # squares merge into one cloud (balls and breath)
+        rnd = random.Random(hash(color) & 0xffff)
+        light = tuple(min(255, v + 120) for v in color)
+        dark = tuple(int(v * 0.55) for v in color)
+        px = big.load()
+        for y in range(0, 128, 4):
+            for x in range(0, 128, 4):
+                r = rnd.random()
+                col = light if r > 0.8 else (color if r > 0.3 else dark)
+                for yy in range(y, y + 4):
+                    for xx in range(x, x + 4):
+                        px[xx, yy] = col + (235,)
+        d.ellipse((c - 30, c - 30, c + 30, c + 30), fill=light + (200,))
+        big = big.filter(ImageFilter.GaussianBlur(5))
+        return keyed(big.resize((TILE, TILE), Image.LANCZOS))
     else:
-        d.rounded_rectangle((c - 14, 2, c + 14, 125), radius=14, fill=color + (210,))
-        d.rounded_rectangle((c - 5, 10, c + 5, 117), radius=5, fill=(255, 255, 255, 230))
-        angle = {'|': 0, '-': 90, '/': -45, '\\': 45}[kind]
-        big = big.rotate(angle, resample=Image.BICUBIC)
+        # Lines run past the tile edges so a bolt's squares join up
+        ends = {'|': ((c, -20), (c, 148)), '-': ((-20, c), (148, c)),
+                '/': ((-20, 148), (148, -20)), '\\': ((-20, -20), (148, 148))}[kind]
+        for width, fill in ((44, color + (150,)), (24, color + (235,)), (10, (255, 255, 255, 235))):
+            d.line(ends, fill=fill, width=width)
     big = big.filter(ImageFilter.GaussianBlur(2))
     return keyed(big.resize((TILE, TILE), Image.LANCZOS))
 
@@ -527,7 +566,7 @@ def main():
     prf.append('##### Spell effects #####')
     for base, kind in ((0x30, '*'), (0x40, '|'), (0x50, '-'), (0x60, '/'), (0x70, '\\')):
         for col in range(16):
-            a, c = sheet.add(('bolt', kind, col), lambda: [bolt(T.TERM_RGB[col], kind)])
+            a, c = sheet.add(('bolt', kind, col), lambda: [bolt(BOLT_RGB[col], kind)])
             prf.append(f"S:0x{base + col:02X}:0x{a:02X}/0x{c:02X}")
 
     # Player: fixed block for VARIABLE_PLAYER_GRAPH (row 36+class, column race)

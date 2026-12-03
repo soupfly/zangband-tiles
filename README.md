@@ -9,6 +9,18 @@ The classic roguelike **Zangband** (2.7.5pre1) for Android phones, with tap cont
   <img src="docs/shop.png" width="240" alt="A shop's item list">
 </p>
 
+## Epic moments
+
+<p>
+  <img src="docs/surrounded.png" width="240" alt="Surrounded by Smaug, a Balrog and two great dragons">
+  <img src="docs/smaug-fire.png" width="240" alt="Smaug the Golden breathing fire">
+  <img src="docs/lightning.png" width="240" alt="A great storm wyrm's lightning breath">
+</p>
+
+*Surrounded by Smaug, a Balrog and two great dragons; Smaug the Golden breathes fire;
+a great storm wyrm unleashes its lightning.* Breath, bolts and balls are animated in the
+spell's colour (staged on the desktop test harness with debug commands).
+
 ## Features
 
 - **Graphics:** every monster, item, terrain type and trap is drawn with a Crawl tile (about

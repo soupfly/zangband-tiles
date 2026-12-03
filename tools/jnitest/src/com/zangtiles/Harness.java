@@ -54,6 +54,35 @@ public class Harness {
                 Game.nativeFrame(frame, ctx);
                 System.out.println("ctx " + java.util.Arrays.toString(ctx));
                 System.out.println("top: " + row(0).trim());
+            } else if (s.startsWith("zoom:")) {
+                // zoom:name,cols,rows[,cell]  close-up centred on the player
+                String[] p = s.substring(5).split(",");
+                settle(400);
+                Game.nativeFrame(frame, ctx);
+                int cell = p.length > 3 ? Integer.parseInt(p[3]) : 48;
+                ImageIO.write(zoom(Integer.parseInt(p[1]), Integer.parseInt(p[2]), cell), "png", new File(out, p[0] + ".png"));
+                System.out.println("zoom " + p[0] + " top: " + row(0).trim());
+            } else if (s.startsWith("burst:")) {
+                // burst:name,ms,cols,rows,keys  type keys, then save every new frame for ms (close-ups)
+                String[] p = s.substring(6).split(",", 5);
+                String k = p[4].replace("\\e", "\u001b").replace("\\n", "\r");
+                int cols = Integer.parseInt(p[2]), rows = Integer.parseInt(p[3]);
+                Game.nativeFrame(frame, ctx);
+                int fx = ctx[0], fy = ctx[1];
+                for (char ch : k.toCharArray()) Game.nativeKey(ch);
+                long end = System.currentTimeMillis() + Integer.parseInt(p[1]);
+                byte[] last = frame.clone();
+                int n = 0;
+                while (System.currentTimeMillis() < end && n < 80) {
+                    Game.nativeFrame(frame, ctx);
+                    if (!java.util.Arrays.equals(frame, last)) {
+                        last = frame.clone();
+                        if (ctx[0] < 0) { ctx[0] = fx; ctx[1] = fy; }
+                        ImageIO.write(zoom(cols, rows, 48), "png", new File(out, String.format("%s-%02d.png", p[0], n++)));
+                    }
+                    Thread.sleep(3);
+                }
+                System.out.println("burst " + p[0] + ": " + n + " frames");
             } else if (s.startsWith("shot:")) {
                 settle(400);
                 Game.nativeFrame(frame, ctx);
@@ -97,6 +126,27 @@ public class Harness {
         }
         if (ctx[0] >= 0) { g.setColor(Color.CYAN); g.drawRect(ctx[0] * C, ctx[1] * C, C - 1, C - 1); }
         return im;
+    }
+
+    /** Close-up around the player at a bigger cell size (like the phone's map view). */
+    static BufferedImage zoom(int cols, int rows, int cell) {
+        BufferedImage im = new BufferedImage(cols * cell, rows * cell, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = im.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        int x0 = Math.max(13, Math.min(W - cols, ctx[0] - cols / 2)), y0 = Math.max(1, Math.min(H - 1 - rows, ctx[1] - rows / 2));
+        for (int y = 0; y < rows; y++) for (int x = 0; x < cols; x++) {
+            int sx = x0 + x, sy = y0 + y;
+            if (sx >= W || sy >= H || !tile(sx, sy)) continue;
+            int ta = at(sx, sy, 2), tc = at(sx, sy, 3);
+            if ((ta & 0x80) != 0 && (tc & 0x80) != 0) drawAt(g, ta, tc, x * cell, y * cell, cell);
+            drawAt(g, at(sx, sy, 0), at(sx, sy, 1), x * cell, y * cell, cell);
+        }
+        return im;
+    }
+
+    static void drawAt(Graphics2D g, int a, int c, int px, int py, int cell) {
+        int sx = (c & 0x7F) * 32, sy = (a & 0x7F) * 32;
+        g.drawImage(tiles, px, py, px + cell, py + cell, sx, sy, sx + 32, sy + 32, null);
     }
 
     static void draw(Graphics2D g, int a, int c, int x, int y) {

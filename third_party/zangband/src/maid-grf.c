@@ -3142,8 +3142,20 @@ void print_rel(char c, byte a, int x, int y)
 		x -= p_ptr->panel_x1 - COL_MAP;
 		y -= p_ptr->panel_y1 - ROW_MAP;
 
-		/* Draw the char using the attr */
-		Term_queue_char(x, y, a, c, a, c);
+		/*
+		 * Draw the char using the attr.  With tiles, keep the terrain
+		 * already under this square so spell effects are drawn over the
+		 * floor instead of a black square.
+		 */
+		if (use_graphics && Term->scr->ta && (Term->scr->ta[y][x] & 0x80) &&
+			(Term->scr->tc[y][x] & 0x80))
+		{
+			Term_queue_char(x, y, a, c, Term->scr->ta[y][x], Term->scr->tc[y][x]);
+		}
+		else
+		{
+			Term_queue_char(x, y, a, c, a, c);
+		}
 	}
 }
 

@@ -465,6 +465,18 @@ static term main_term;
 static errr process_events(bool wait)
 {
 	ev_t ev;
+	static bool delay_checked = FALSE;
+
+	/*
+	 * Spell, breath and missile animations pause delay_factor^3 ms per step.
+	 * Savefiles start with 0, which skips the animations entirely, so give
+	 * every game a short delay once it is loaded (Options can change it).
+	 */
+	if (!delay_checked && character_generated)
+	{
+		if (!delay_factor) delay_factor = 3;
+		delay_checked = TRUE;
+	}
 
 	while (TRUE)
 	{
