@@ -2303,6 +2303,12 @@ static void borg_read_map(void)
  */
 extern char (*inkey_hack) (int flush_first);
 
+/* Watch mode (see "borg_watch_init()" below) */
+static char watch_inkey_hack(int flush_first);
+static bool watch_key(char ch);
+static void watch_died(void);
+static void watch_draw(void);
+
 /*
  * This function lets the Borg "steal" control from the user.
  *
@@ -2365,11 +2371,14 @@ static char borg_inkey_hack(int flush_first)
 		/* Set the options back to what they were */
 		borg_reset_options();
 
-		/* Remove hook */
-		inkey_hack = NULL;
+		/* Remove hook (watch mode keeps its own hook) */
+		inkey_hack = borg_watch ? watch_inkey_hack : NULL;
 
 		/* Flush keys */
 		borg_flush();
+
+		/* Show "paused" in the thoughts window */
+		watch_draw();
 
 		/* Flush */
 		flush();
@@ -2408,7 +2417,16 @@ static char borg_inkey_hack(int flush_first)
 
 		/* flush the buffer */
 		borg_flush();
-		
+
+		/* Watch mode: log the run and let the game end, a new one follows */
+		if (borg_watch && !borg_cheat_death)
+		{
+			watch_died();
+			borg_active = FALSE;
+			inkey_hack = watch_inkey_hack;
+			return (watch_inkey_hack(flush_first));
+		}
+
 		if (borg_cheat_death)
 		{
 			/* Ignore death, and just print a message */
@@ -2519,6 +2537,9 @@ static char borg_inkey_hack(int flush_first)
 
 	/* Check for user abort */
 	(void)Term_inkey(&ch, FALSE, FALSE);
+
+	/* Watch mode: speed keys are eaten, other keys pause */
+	if (ch != 0 && borg_watch && watch_key(ch)) ch = 0;
 
 	/* User Abort */
 	if (ch != 0)
@@ -3339,6 +3360,649 @@ void borg_status_window(void)
 /*
  * Hack -- interact with the "Ben Borg".
  */
+/*
+ * Start the borg playing (the "z" borg command, also used by watch mode)
+ */
+static void borg_start_running(void)
+{
+	/* Activate */
+	borg_active = TRUE;
+
+	/* Reset cancel */
+	borg_cancel = FALSE;
+
+	/* Step forever */
+	borg_step = 0;
+
+	/*** Redraw ***/
+
+	/* Redraw map */
+	p_ptr->redraw |= (PR_MAP);
+
+	/* Window stuff */
+	p_ptr->window |= (PW_OVERHEAD);
+
+	/* Redraw everything */
+	do_cmd_redraw();
+
+	/* need to check all stats */
+	my_need_stat_check[0] = TRUE;
+	my_need_stat_check[1] = TRUE;
+	my_need_stat_check[2] = TRUE;
+	my_need_stat_check[3] = TRUE;
+	my_need_stat_check[4] = TRUE;
+	my_need_stat_check[5] = TRUE;
+
+	/* Fill the borg_bools for temporary states */
+	borg_cheat_temp_bools();
+
+	/* Make sure the right options are set */
+	borg_set_options();
+
+	/* Read the wilderness map */
+	borg_read_map();
+
+	/* Message */
+	borg_note("# Installing keypress hook");
+
+	/* Activate the key stealer */
+	inkey_hack = borg_inkey_hack;
+}
+
+
+/*
+ * Watch mode: the borg plays on its own, for people to watch.
+ *
+ * Turned on by the ZANG_BOT environment variable (see main.c and
+ * tools/watch-bot.sh).  It makes a random character, starts the borg,
+ * paces it (ZANG_BOT_DELAY milliseconds per action, 250 by default),
+ * shows what it is thinking in the second window (term 1), and writes
+ * one line per death to lib/user/bot-runs.txt.  The game then ends and
+ * the script starts the next run.
+ *
+ * Keys while it plays:  + faster, - slower, any other key pauses and
+ * gives you control, Ctrl-Z lets the bot carry on.
+ */
+bool borg_watch = FALSE;
+
+static int watch_delay = 250;
+static bool watch_notes = FALSE;
+static bool watch_paused = FALSE;
+static bool watch_logged = FALSE;
+static int watch_restarts = 0;
+static int watch_run = 1;
+static int watch_best_ft = 0;
+static int watch_best_run = 0;
+static time_t watch_began;
+
+/* Keys waiting to be sent (a character name) */
+static char watch_queue[40];
+static int watch_qpos = 0;
+
+/* Latest thoughts, newest first */
+#define WATCH_LINES	10
+static char watch_lines[WATCH_LINES][80];
+static int watch_repeat[WATCH_LINES];
+static s32b watch_turn;
+
+/* Speeds the + and - keys step through, in milliseconds */
+static const int watch_speeds[] = {1000, 500, 250, 125, 50, 0};
+#define WATCH_SPEEDS	6
+
+
+/* Is this text anywhere on the main screen? */
+static bool watch_screen_has(cptr what)
+{
+	term *t = angband_term[0];
+	char buf[256];
+	int y, w;
+
+	if (!t || !t->scr) return (FALSE);
+
+	w = MIN(t->wid, 255);
+
+	for (y = 0; y < t->hgt; y++)
+	{
+		memcpy(buf, t->scr->c[y], w);
+		buf[w] = '\0';
+		if (strstr(buf, what)) return (TRUE);
+	}
+
+	return (FALSE);
+}
+
+
+/* Write a string at (x, y) in the active term, cut at its width */
+static void watch_put(int x, int y, byte a, cptr s)
+{
+	int w, h;
+
+	Term_get_size(&w, &h);
+	if (y >= h) return;
+
+	for (; *s && x < w; s++, x++) Term_putch(x, y, a, *s);
+}
+
+
+/*
+ * Turn a borg note into plain words, or NULL to skip it.
+ *
+ * Notes look like "# Quaffing a Potion of Cure Light Wounds. (c)".  Only
+ * the notes in this table are shown; the rest is the borg's bookkeeping.
+ * In the text, %s is the rest of the note after the prefix (cut at
+ * " (", " at cost", ", from" or a final "."), and "=" keeps the note.
+ * A NULL text hides notes that a later, shorter prefix would show.
+ */
+static cptr watch_friendly(cptr what, char *buf)
+{
+	static cptr say[][2] =
+	{
+		/* Moving around */
+		{"Flowing toward dark", "Exploring"},
+		{"Flowing toward item", "Going to pick something up"},
+		{"Flowing toward shop", "Walking to a shop"},
+		{"Flowing toward kill", "Going after a monster"},
+		{"Flowing toward down-stairs", "Heading for the stairs down"},
+		{"Flowing toward up-stairs", "Heading for the stairs up"},
+		{"Flowing toward stairs", "Heading for some stairs"},
+		{"Flowing toward a lighted area", "Moving into the light"},
+		{"Flowing toward to a safe feat", "Moving somewhere safer"},
+		{"Flowing toward targetable", "Moving to get a clear shot"},
+		{"Flowing toward glyph", "Heading for a glyph of warding"},
+		{"Flowing toward anti-summon", "Backing into a corridor"},
+		{"Standing on dn-stairs", "On the stairs down"},
+		{"Opening a door", "="},
+		{"Disarming a trap", "="},
+		{"Digging", "Digging through the wall"},
+		{"Spastic Searching", "Searching for secret doors"},
+		{"Trying to light the whole dungeon", "Lighting up the level"},
+
+		/* Fighting */
+		{"DIED:", "Killed %s"},
+		{"HIT_BY:", "Hit by %s"},
+		{"PAIN:", "Hurt %s"},
+		{"STATE__FEAR:", "%s runs away in fear"},
+		{"Targeting ", "Shooting at the %s"},
+		{"Boosting bravery", "Feeling braver"},
+
+		/* Running away */
+		{"Fleeing the level", "Getting away from this level"},
+		{"Fleeing town via Stairs", "Leaving town by the stairs"},
+		{"Fleeing", "Running away!"},
+		{"Leaving (boredom)", "Nothing left here, leaving the level"},
+		{"Leaving", "Leaving the level"},
+		{"Teleport (twitchy)", "Too nervous here, teleporting away"},
+		{"Recalling (twitchy)", "Too nervous here, recalling to town"},
+		{"Twitchy", "Feeling nervous"},
+
+		/* Resting */
+		{"Resting to gain Mana", "Resting to get mana back"},
+		{"Resting to restore", "Resting to heal"},
+		{"Resting to recharge", "Waiting for a rod to recharge"},
+		{"Resting here, waiting for Recall", "Waiting for the Recall scroll to work"},
+		{"Resting", "Resting to heal"},
+		{"Wait out the night", "Waiting for morning"},
+		{"Waiting for Recall", "Waiting for the Recall scroll to work"},
+		{"Buying time waiting for Recall", "Waiting for the Recall scroll to work"},
+
+		/* Town and recall */
+		{"Recalling into dungeon", "Reading Word of Recall to go back down"},
+		{"Recalling", "Reading Word of Recall to go back to town"},
+		{"Going to town", "Heading back to town"},
+		{"Buying ", "Buying %s"},
+		{"Selling ", "Selling %s"},
+
+		/* Items and magic */
+		{"Quaffing unknown", "Trying an unknown potion"},
+		{"Quaffing ", "Drinking %s"},
+		{"Reading unknown", "Trying an unknown scroll"},
+		{"Reading ", "Reading %s"},
+		{"Eating unknown", "Trying an unknown mushroom"},
+		{"Eating ", "Eating %s"},
+		{"Using unknown", "Trying an unknown staff"},
+		{"Using previous", NULL},
+		{"Using ", "Using %s"},
+		{"Aiming ", "Aiming %s"},
+		{"Zapping ", "Zapping %s"},
+		{"Wearing ", "Putting on %s"},
+		{"Taking off ", "Taking off %s"},
+		{"Casting ", "Casting %s"},
+		{"Studying ", "Learning %s"},
+		{"Enchanting ", "Enchanting %s"},
+		{"Identifying ", "Identifying %s"},
+		{"Refueling with ", "Refueling with %s"},
+		{"Destroying not", NULL},
+		{"Destroying ", "Throwing away %s"},
+
+		/* Watch mode's own notes */
+		{"Killed by", "="},
+		{"The bot", "="},
+		{NULL, NULL}
+	};
+
+	static cptr cut[] = {" (", " at cost", ", from", NULL};
+
+	char rest[80];
+	cptr text = NULL;
+	char *p;
+	int i;
+
+	/* Only notes starting with "# " are thoughts */
+	if (what[0] != '#' || what[1] != ' ') return (NULL);
+	what += 2;
+
+	for (i = 0; say[i][0]; i++)
+	{
+		if (prefix(what, say[i][0])) break;
+	}
+
+	text = say[i][1];
+	if (!say[i][0] || !text) return (NULL);
+
+	/* Keep the whole note */
+	if (streq(text, "="))
+	{
+		snprintf(buf, 80, "%s", what);
+		return (buf);
+	}
+
+	/* The rest of the note, cut short */
+	snprintf(rest, sizeof(rest), "%s", what + strlen(say[i][0]));
+
+	for (i = 0; cut[i]; i++)
+	{
+		if ((p = strstr(rest, cut[i])) != NULL) *p = '\0';
+	}
+
+	for (i = strlen(rest); i > 0 && (rest[i - 1] == '.' || rest[i - 1] == ' '); i--)
+		rest[i - 1] = '\0';
+
+	/* "The Small kobold" reads better as "the Small kobold" */
+	if (prefix(rest, "The ")) rest[0] = 't';
+
+	snprintf(buf, 80, text, rest);
+
+	/* Start with a capital letter */
+	buf[0] = toupper((unsigned char)buf[0]);
+
+	return (buf);
+}
+
+
+/*
+ * A new borg note (called from "borg_note_aux()")
+ */
+void borg_watch_thought(cptr what)
+{
+	char buf[80];
+	cptr say;
+
+	if (!borg_watch) return;
+
+	/* ZANG_BOT_NOTES=1 prints every note, for tuning the list above */
+	if (watch_notes) fprintf(stderr, "%s\n", what);
+
+	say = watch_friendly(what, buf);
+	if (!say) return;
+
+	/* Same as the newest line: count it (once per game turn, as some
+	   notes come in pairs) */
+	if (streq(watch_lines[0], say))
+	{
+		if (turn == watch_turn) return;
+		watch_repeat[0]++;
+	}
+	else
+	{
+		/* Push the older lines down */
+		memmove(watch_lines[1], watch_lines[0],
+				sizeof(watch_lines[0]) * (WATCH_LINES - 1));
+		memmove(&watch_repeat[1], &watch_repeat[0],
+				sizeof(watch_repeat[0]) * (WATCH_LINES - 1));
+
+		snprintf(watch_lines[0], 80, "%s", say);
+		watch_repeat[0] = 1;
+	}
+
+	watch_turn = turn;
+
+	watch_draw();
+}
+
+
+/* Depth as people say it */
+static void watch_depth(char *buf, int depth)
+{
+	if (depth) snprintf(buf, 32, "%d ft", depth * 50);
+	else snprintf(buf, 32, "the surface");
+}
+
+
+/*
+ * Draw the thoughts window (term 1, if the game was started with -n2)
+ */
+static void watch_draw(void)
+{
+	term *old = Term;
+	char buf[160], here[32];
+	int i, w, h;
+
+	if (!borg_watch || !angband_term[1] || !character_generated) return;
+
+	Term_activate(angband_term[1]);
+	Term_get_size(&w, &h);
+	Term_clear();
+
+	/* Who and where */
+	watch_depth(here, p_ptr->depth);
+	strnfmt(buf, sizeof(buf), "Run %d: %s the %s %s, level %d, at %s",
+			watch_run, player_name, race_info[p_ptr->rp.prace].title,
+			class_info[p_ptr->rp.pclass].title, p_ptr->lev, here);
+	watch_put(0, 0, TERM_YELLOW, buf);
+
+	/* Best run so far, pace, keys */
+	if (watch_best_run)
+		strnfmt(buf, sizeof(buf), "Best: %d ft (run %d)   ",
+				watch_best_ft, watch_best_run);
+	else
+		buf[0] = '\0';
+
+	if (p_ptr->state.is_dead)
+	{
+		watch_put(0, 1, TERM_L_RED, "Died! A new run starts in a moment.");
+	}
+	else if (!borg_active)
+	{
+		watch_put(0, 1, TERM_L_GREEN,
+				  "Paused: you have control.  Ctrl-Z lets the bot play.");
+	}
+	else
+	{
+		char *end = buf + strlen(buf);
+
+		snprintf(end, sizeof(buf) - (end - buf),
+				"%d ms a move   + faster  - slower  Space pause", watch_delay);
+		watch_put(0, 1, TERM_SLATE, buf);
+	}
+
+	/* Thoughts, newest first */
+	for (i = 0; i < WATCH_LINES && i + 3 < h; i++)
+	{
+		if (!watch_lines[i][0]) break;
+
+		if (watch_repeat[i] > 1)
+			strnfmt(buf, sizeof(buf), "%s (x%d)", watch_lines[i], watch_repeat[i]);
+		else
+			strnfmt(buf, sizeof(buf), "%s", watch_lines[i]);
+
+		watch_put(2, i + 3, i ? TERM_SLATE : TERM_WHITE, buf);
+	}
+
+	Term_fresh();
+	Term_activate(old);
+}
+
+
+/*
+ * A key was pressed while the borg plays.  TRUE if it was a speed key.
+ * Any other key pauses (the borg then aborts with "user abort").
+ */
+static bool watch_key(char ch)
+{
+	int i;
+
+	/* Take the key */
+	(void)Term_inkey(&ch, FALSE, TRUE);
+
+	if (ch == '+' || ch == '=' || ch == '-' || ch == '_')
+	{
+		/* Find the current speed */
+		for (i = 0; i < WATCH_SPEEDS - 1 && watch_speeds[i] > watch_delay; i++) ;
+
+		if (ch == '+' || ch == '=')
+		{
+			if (i < WATCH_SPEEDS - 1) i++;
+		}
+		else
+		{
+			if (i > 0) i--;
+		}
+
+		watch_delay = watch_speeds[i];
+		watch_draw();
+		return (TRUE);
+	}
+
+	watch_paused = TRUE;
+	return (FALSE);
+}
+
+
+/* Path of the run log */
+static char watch_log[1024];
+
+
+/*
+ * Count the runs so far and find the deepest one
+ */
+static void watch_read_log(void)
+{
+	char line[256];
+	FILE *fff;
+	int run, ft;
+	cptr p;
+
+	path_make(watch_log, ANGBAND_DIR_USER, "bot-runs.txt");
+	fff = my_fopen(watch_log, "r");
+	if (!fff) return;
+
+	while (!my_fgets(fff, line, sizeof(line)))
+	{
+		if (sscanf(line, "Run %d", &run) != 1) continue;
+
+		if (run >= watch_run) watch_run = run + 1;
+
+		p = strstr(line, "deepest ");
+		ft = p ? atoi(p + 8) : 0;
+
+		if (ft > watch_best_ft || !watch_best_run)
+		{
+			watch_best_ft = ft;
+			watch_best_run = run;
+		}
+	}
+
+	my_fclose(fff);
+}
+
+
+/*
+ * The character died: add a line to the run log
+ */
+static void watch_died(void)
+{
+	char path[1024], when[40], deep[32], here[32];
+	FILE *fff;
+	time_t now;
+	int mins;
+
+	if (watch_logged) return;
+	watch_logged = TRUE;
+
+	(void)time(&now);
+	strftime(when, sizeof(when), "%Y-%m-%d %H:%M", localtime(&now));
+	mins = (int)((now - watch_began) / 60);
+
+	watch_depth(deep, max_dun_level_reached());
+	watch_depth(here, p_ptr->depth);
+
+	fff = my_fopen(watch_log, "a");
+
+	if (fff)
+	{
+		froff(fff, "Run %d | %s | %s the %s %s | char level %d | deepest %s"
+			  " | killed by %s at %s | %d min\n",
+			  watch_run, when, player_name,
+			  race_info[p_ptr->rp.prace].title,
+			  class_info[p_ptr->rp.pclass].title, p_ptr->max_lev, deep,
+			  p_ptr->state.died_from, here, mins);
+		my_fclose(fff);
+	}
+
+	snprintf(path, 120, "# Killed by %s at %s", p_ptr->state.died_from, here);
+	borg_watch_thought(path);
+
+	/* Give people a moment to see what happened */
+	Term_fresh();
+	Term_xtra(TERM_XTRA_DELAY, 3000);
+}
+
+
+/*
+ * Queue a random character name followed by Enter
+ */
+static void watch_queue_name(void)
+{
+	char name[32];
+	int i, n = 0;
+
+	get_table_name(name, FALSE);
+
+	/* One word, capitalised, at most 12 letters */
+	for (i = 0; name[i] && n < 12; i++)
+	{
+		if (!isalpha((unsigned char)name[i])) continue;
+		watch_queue[n] = n ? tolower(name[i]) : toupper(name[i]);
+		n++;
+	}
+
+	if (!n)
+	{
+		strcpy(watch_queue, "Bot");
+		n = 3;
+	}
+
+	watch_queue[n++] = '\r';
+	watch_queue[n] = '\0';
+	watch_qpos = 0;
+}
+
+
+/*
+ * The keypress hook while the borg is not playing: answers the birth
+ * screens with random choices, starts the borg once a character is in
+ * the world, and steps through the death screens.
+ */
+static char watch_inkey_hack(int flush_first)
+{
+
+	(void)flush_first;
+
+	Term_fresh();
+
+	/* Keys in the queue */
+	if (watch_queue[watch_qpos]) return (watch_queue[watch_qpos++]);
+
+	/* Dead: no screen dump, then leave each screen */
+	if (p_ptr->state.is_dead)
+	{
+		static bool tomb_shown = FALSE;
+
+		watch_died();
+		if (watch_screen_has("Dump the screen")) return ('n');
+		if (watch_screen_has("really want to exit")) return ('y');
+
+		/* Let people read the tombstone */
+		if (!tomb_shown && watch_screen_has("Show top scores"))
+		{
+			tomb_shown = TRUE;
+			Term_xtra(TERM_XTRA_DELAY, 4000);
+		}
+		return (ESCAPE);
+	}
+
+	/* A character is in the world */
+	if (character_dungeon)
+	{
+		/* Paused: the player has control until Ctrl-Z */
+		if (watch_paused) return (0);
+
+		if (++watch_restarts > 20)
+		{
+			/* The borg keeps stopping: give the player control */
+			borg_watch_thought("# The bot is stuck, so you have control");
+			watch_paused = TRUE;
+			watch_draw();
+			return (0);
+		}
+
+		/* No "are you sure" question, the game is not scored */
+		p_ptr->state.noscore |= 0x0040;
+
+		if (!initialized) borg_init_9();
+
+		/* Nothing else may draw in the thoughts window */
+		window_flag[1] = 0L;
+
+		if (!watch_began) (void)time(&watch_began);
+
+		borg_start_running();
+		watch_draw();
+
+		return (borg_inkey_hack(flush_first));
+	}
+
+	/* Birth: random choices, default stat weights, a random name */
+	if (watch_screen_has("Enter a name for your character"))
+	{
+		watch_queue_name();
+		return (watch_queue[watch_qpos++]);
+	}
+	if (watch_screen_has("Please select your character")) return ('*');
+
+	/* Everything else (weights, accept, -more-, title screen) */
+	return ('\r');
+}
+
+
+/*
+ * Turn on watch mode (called from main.c before the game starts)
+ */
+void borg_watch_init(void)
+{
+	cptr s = getenv("ZANG_BOT_DELAY");
+
+	borg_watch = TRUE;
+	if (s) watch_delay = MAX(0, atoi(s));
+	watch_notes = (getenv("ZANG_BOT_NOTES") != NULL);
+
+	watch_read_log();
+
+	inkey_hack = watch_inkey_hack;
+}
+
+
+/*
+ * Ctrl-Z while paused: the bot carries on
+ */
+void borg_watch_resume(void)
+{
+	watch_paused = FALSE;
+	watch_restarts = 0;
+	borg_start_running();
+	watch_draw();
+}
+
+
+/*
+ * Milliseconds to wait between borg actions
+ */
+int borg_watch_delay(void)
+{
+	return (watch_delay);
+}
+
+
 void do_cmd_borg(void)
 {
 	char cmd;
@@ -3356,49 +4020,7 @@ void do_cmd_borg(void)
 		case 'Z':
 		{
 			/* Command: Activate */
-
-			/* Activate */
-			borg_active = TRUE;
-
-			/* Reset cancel */
-			borg_cancel = FALSE;
-
-			/* Step forever */
-			borg_step = 0;
-
-			/*** Redraw ***/
-
-			/* Redraw map */
-			p_ptr->redraw |= (PR_MAP);
-
-			/* Window stuff */
-			p_ptr->window |= (PW_OVERHEAD);
-
-			/* Redraw everything */
-			do_cmd_redraw();
-
-			/* need to check all stats */
-			my_need_stat_check[0] = TRUE;
-			my_need_stat_check[1] = TRUE;
-			my_need_stat_check[2] = TRUE;
-			my_need_stat_check[3] = TRUE;
-			my_need_stat_check[4] = TRUE;
-			my_need_stat_check[5] = TRUE;
-			
-			/* Fill the borg_bools for temporary states */
-			borg_cheat_temp_bools();
-
-			/* Make sure the right options are set */
-			borg_set_options();
-
-			/* Read the wilderness map */
-			borg_read_map();
-
-			/* Message */
-			borg_note("# Installing keypress hook");
-
-			/* Activate the key stealer */
-			inkey_hack = borg_inkey_hack;
+			borg_start_running();
 
 			break;
 		}

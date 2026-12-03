@@ -597,6 +597,11 @@ int main(int argc, char *argv[])
 	/* Hack -- If requested, display scores and quit */
 	if (show_score > 0) display_scores(0, show_score);
 
+#ifdef ALLOW_BORG
+	/* Watch mode: the borg plays on its own (tools/watch-bot.sh) */
+	if (getenv("ZANG_BOT")) borg_watch_init();
+#endif /* ALLOW_BORG */
+
 	/* Wait for response */
 	pause_line(23);
 

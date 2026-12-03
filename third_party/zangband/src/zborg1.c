@@ -609,6 +609,9 @@ static void borg_note_aux(cptr what)
 	/* Log the message */
 	if (borg_fff) froff(borg_fff, "%s\n", what);
 
+	/* Watch mode: show it in the thoughts window */
+	borg_watch_thought(what);
+
 	/* Mega-Hack -- Check against the search string */
 	if (borg_match[0] && strstr(what, borg_match))
 	{

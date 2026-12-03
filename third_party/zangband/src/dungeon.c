@@ -2022,6 +2022,13 @@ static void process_command(void)
 
 		case KTRL('Z'):
 		{
+			/* Watch mode: let the bot carry on */
+			if (borg_watch)
+			{
+				borg_watch_resume();
+				break;
+			}
+
 			/* Enter borg mode */
 			if (enter_borg_mode())
 			{

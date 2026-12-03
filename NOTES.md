@@ -40,6 +40,22 @@ Goal: an Android app of Zangband with tap controls and Dungeon Crawl Stone Soup 
 - `maid-x11.c`: fast colour path on TrueColor displays (sheet loaded in 3 s instead of minutes); BMP B,G,R order fix.
 - `main-x11.c`: transparency check used `arg_graphics` instead of `use_graphics`.
 - `wizard2.c`: debug jump (Ctrl-A j) works before the dungeon was visited.
+- `zborg9.c`, `zborg8.c`, `zborg1.c`, `main.c`: borg watch mode (below).
+
+## Watching the borg play (desktop)
+    tools/watch-bot.sh            # one move every 250 ms; tools/watch-bot.sh 100 for faster
+Zangband 2.7.5 ships the APW borg (zborg*.c, Ctrl-Z in game). Watch mode (`ZANG_BOT=1`, set by
+the script) wraps it: `watch_inkey_hack` answers the birth screens (`*` random sex/race/class/realms,
+default stat weights, a random `get_table_name` name), then starts the borg; the borg's pause per
+action is `ZANG_BOT_DELAY` ms instead of `delay_factor^3`. Its "# ..." notes go through
+`watch_friendly()` (skip list + plain-words table) into the thoughts window (term 1, `-n2`).
+On death a line goes to `~/.angband/ZAngband/bot-runs.txt` (the user dir), the death screens are skipped and the game exits;
+the script starts the next run when the log grew (no new line = the player quit, so it stops).
+Savefile is `1000.Bot`, so other characters are untouched; using the borg marks it unscored.
+Keys: `+`/`-` speed, any other key pauses (player has control), Ctrl-Z resumes (dungeon.c calls `borg_watch_resume`; an inkey hook cannot see keys typed while the game waits).
+`ZANG_BOT_NOTES=1` prints every raw borg note to stderr (for tuning the table).
+Test on Xephyr :5 with `-screen 1000x820` so both windows fit; move the pointer into the
+game window first (XTest keys go where the pointer is, there is no window manager).
 
 ## Testing on the desktop without touching other windows
     Xephyr :5 -screen 1000x620 -ac -no-host-grab &      # nested X display

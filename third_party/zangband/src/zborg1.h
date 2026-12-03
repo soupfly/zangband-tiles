@@ -913,6 +913,10 @@ extern bool borg_save_game(void);
  */
 extern void borg_init_1(void);
 
+/* Watch mode (zborg9.c; borg_watch is in externs.h) */
+extern void borg_watch_thought(cptr what);
+extern int borg_watch_delay(void);
+
 #endif
 
 #endif

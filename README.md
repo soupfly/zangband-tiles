@@ -43,6 +43,20 @@ the town, the dungeons and how to stay alive, all the way to the Serpent of Chao
 - **Saves itself** whenever you leave the app.
 - A hardware keyboard works too, using Zangband's normal keys.
 
+## Watch a bot play (Linux desktop)
+
+```bash
+tools/watch-bot.sh        # one move every 1/4 second; tools/watch-bot.sh 100 is faster
+```
+
+Zangband's built-in borg plays a random character with the Crawl tiles: it shops, explores,
+fights, rests and recalls on its own. A second window shows what it's thinking ("Shooting at the
+Small kobold", "Resting to heal"). When it dies, a line is added to
+`~/.angband/ZAngband/bot-runs.txt` and a new character starts. In the game window, **+** and **-**
+change the speed, any other key pauses it and gives you control, and **Ctrl-Z** lets it carry on.
+Build the desktop game first (see [NOTES.md](NOTES.md)). The bot plays as "Bot", so your own
+characters aren't touched.
+
 ## Install
 
 Build the APK as shown below, then install it on the phone with

@@ -1217,6 +1217,9 @@ extern int get_keymap_dir(char ch);
 
 /* borg.c */
 extern void do_cmd_borg(void);
+extern void borg_watch_init(void);
+extern void borg_watch_resume(void);
+extern bool borg_watch;
 
 /* script.c */
 extern void deleteme(void);
