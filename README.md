@@ -21,6 +21,9 @@ The classic roguelike **Zangband** (2.7.5pre1) for Android phones, with tap cont
 a great storm wyrm unleashes its lightning.* Breath, bolts and balls are animated in the
 spell's colour (staged on the desktop test harness with debug commands).
 
+**New to Zangband?** Read the [player's guide](docs/GUIDE.md): controls, making a character,
+the town, the dungeons and how to stay alive, all the way to the Serpent of Chaos.
+
 ## Features
 
 - **Graphics:** every monster, item, terrain type and trap is drawn with a Crawl tile (about
