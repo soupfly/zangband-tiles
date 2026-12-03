@@ -162,7 +162,7 @@ class MainActivity : Activity(), Game.Listener {
         s.under == 1 -> Act("Go down", keys(">"))
         s.under == 2 -> Act("Go up", keys("<"))
         s.under == 3 -> Act("Enter") { enterBuilding() }
-        s.objectHere -> Act("Pick up", keys("g"))
+        s.objectHere -> Act("Pick up", keys(",")) // "g" skips picking up while always_pickup is on
         s.doors > 0 -> Act("Open", keys("o"))
         else -> Act("Search", keys("s"))
     }
@@ -210,7 +210,7 @@ class MainActivity : Activity(), Game.Listener {
         if (s.under == 1) items += "Go down the stairs" to ">"
         if (s.under == 2) items += "Go up the stairs" to "<"
         if (s.under == 3) items += "Enter the building" to "ENTER"
-        if (s.objectHere) items += "Pick up" to "g"
+        if (s.objectHere) items += "Pick up" to ","
         items += "Rest until done" to "R&\r"
         items += "Search" to "s"
         items += "Look around" to "l"

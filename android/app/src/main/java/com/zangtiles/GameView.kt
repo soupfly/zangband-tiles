@@ -141,7 +141,7 @@ class GameView(context: Context) : View(context) {
             mapMode = mapMode,
             command = ctx[Game.CTX_CMD] == 1,
             more = top.contains("-more-"),
-            yesNo = top.contains("[y/n]"),
+            yesNo = top.contains("[y/n"), // also "Pick up X? [y/n/k]"
             direction = top.contains("Direction"),
             under = ctx[Game.CTX_UNDER],
             objectHere = ctx[Game.CTX_OBJECT] == 1,

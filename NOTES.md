@@ -115,3 +115,8 @@ Problems found only on the real phone, all fixed:
   at most every 70 ms). Sound id 0 (plain messages) has no file and is ignored.
 - Mute: More -> "Sound: on/off", remembered in prefs "view"/"sound".
 - jnitest's Game.java logs `[snd] id` lines, handy to check which sounds an action makes.
+
+## 0.3.1: picking things up
+- With `always_pickup` on (the default), `g` means "stay WITHOUT picking up" and `,` picks up,
+  so the Pick up button now sends `,`. Stepping onto an item asks "Pick up X? [y/n/k]";
+  the Yes/No bar now matches any "[y/n" prompt.
