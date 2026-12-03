@@ -441,7 +441,9 @@ bool make_attack_normal(int m_idx)
 			/* Play the sound */
 			if (rbm_info[method].sound)
 			{
-				sound(rbm_info[method].sound);
+				/* A plain "hit" on the player gets its own sound */
+				int snd = rbm_info[method].sound;
+				sound(snd == SOUND_HIT ? SOUND_HURT : snd);
 			}
 
 			/* Special cases */

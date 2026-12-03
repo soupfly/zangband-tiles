@@ -30,7 +30,7 @@
 
 static JNIEnv *genv = NULL;		/* game thread's env */
 static jclass game_cls = NULL;
-static jmethodID mid_on_frame, mid_on_text, mid_on_quit;
+static jmethodID mid_on_frame, mid_on_text, mid_on_quit, mid_on_sound;
 
 static void java_text(int kind, cptr msg)
 {
@@ -39,6 +39,12 @@ static void java_text(int kind, cptr msg)
 	s = (*genv)->NewStringUTF(genv, msg ? msg : "");
 	(*genv)->CallStaticVoidMethod(genv, game_cls, mid_on_text, kind, s);
 	(*genv)->DeleteLocalRef(genv, s);
+}
+
+static void java_sound(int id)
+{
+	if (!genv || !game_cls || !mid_on_sound) return;
+	(*genv)->CallStaticVoidMethod(genv, game_cls, mid_on_sound, id);
 }
 
 /* ------------------------------------------------------------------ */
@@ -559,7 +565,10 @@ static errr xtra_hook(int n, int v)
 		case TERM_XTRA_BORED:
 		case TERM_XTRA_ALIVE:
 		case TERM_XTRA_LEVEL:
+			return (0);
+
 		case TERM_XTRA_SOUND:
+			java_sound(v);
 			return (0);
 	}
 	return (1);
@@ -634,6 +643,7 @@ Java_com_zangtiles_Game_nativeRun(JNIEnv *env, jclass cls, jstring jlib)
 	mid_on_frame = (*env)->GetStaticMethodID(env, cls, "onFrame", "()V");
 	mid_on_text = (*env)->GetStaticMethodID(env, cls, "onText", "(ILjava/lang/String;)V");
 	mid_on_quit = (*env)->GetStaticMethodID(env, cls, "onQuit", "(Ljava/lang/String;)V");
+	mid_on_sound = (*env)->GetStaticMethodID(env, cls, "onSound", "(I)V");
 
 	plog_aux = hook_plog;
 	quit_aux = hook_quit;
@@ -661,6 +671,7 @@ Java_com_zangtiles_Game_nativeRun(JNIEnv *env, jclass cls, jstring jlib)
 
 	/* 32x32 tile mode: Crawl tiles */
 	use_graphics = GRAPHICS_DAVID_GERVAIS;
+	use_sound = TRUE;
 	use_transparency = TRUE;
 	ANGBAND_SYS = "and";
 

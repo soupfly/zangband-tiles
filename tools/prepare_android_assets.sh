@@ -21,4 +21,9 @@ done
 find "$dst/lib" \( -name 'makefile*' -o -name '*.raw' -o -name '*~' \) -delete
 
 cp "$root/build/tiles/tiles-alpha.png" "$dst/tiles.png"
+
+# Chiptune sound effects (made by tools/make_sfx.py)
+rm -rf "$dst/sfx"
+mkdir -p "$dst/sfx"
+cp "$root"/build/sfx/[0-9]*.wav "$dst/sfx/"
 du -sh "$dst"

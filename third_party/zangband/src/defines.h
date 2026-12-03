@@ -4919,6 +4919,10 @@ extern int PlayerUID;
  */
 #define SOUND_MAX 65
 
+/* Extra sounds for the Android port (past SOUND_MAX: no sound-name entries) */
+#define SOUND_HURT     65		/* A monster hits the player */
+#define SOUND_CAST     66		/* The player casts a spell */
+
 
 #define V_COMPASSION	1
 #define V_HONOUR		2

@@ -53,6 +53,7 @@ object Game {
         listener?.onText(kind, text)
     }
     @JvmStatic fun onQuit(text: String) { listener?.onQuit(text) }
+    @JvmStatic fun onSound(id: Int) { Sfx.play(id) }
 
     // ---- into C ----
     @JvmStatic external fun nativeRun(libPath: String)

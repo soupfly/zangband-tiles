@@ -2776,6 +2776,8 @@ void do_cmd_cast(void)
 	/* Process spell */
 	else
 	{
+		sound(SOUND_CAST);
+
 		if ((randint1(100) < chance) && (chance < 50))
 		{
 			if (mp_ptr->spell_book == TV_LIFE_BOOK)

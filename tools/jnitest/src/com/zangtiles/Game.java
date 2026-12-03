@@ -8,6 +8,7 @@ public class Game {
 
     static void onFrame() { synchronized (Game.class) { frames++; Game.class.notifyAll(); } }
     static void onText(int kind, String text) { synchronized (texts) { texts.append("[" + kind + "] " + text + "\n"); } }
+    static void onSound(int id) { synchronized (texts) { texts.append("[snd] " + id + "\n"); } }
     static void onQuit(String text) { quit = text; synchronized (Game.class) { Game.class.notifyAll(); } }
 
     public static native void nativeRun(String libPath);

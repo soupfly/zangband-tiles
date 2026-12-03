@@ -16,7 +16,7 @@ import javax.imageio.ImageIO;
 public class Harness {
     static final int W = 80, H = 24, C = 24;
     static byte[] frame = new byte[W * H * 4];
-    static int[] ctx = new int[12];
+    static int[] ctx = new int[13];
     static BufferedImage tiles;
 
     public static void main(String[] a) throws Exception {

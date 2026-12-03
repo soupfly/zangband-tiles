@@ -667,6 +667,36 @@ static int choose_attack_spell(int m_idx, u32b f4, u32b f5, u32b f6)
 
 
 /*
+ * Pick a sound for a monster spell (thrown_spell numbering: 96 + RF3 bit,
+ * 128 + RF4 bit, 160 + RF5 bit).  Added for the Android port.
+ */
+static int monster_spell_sound(int spell)
+{
+	int b = spell & 31;
+
+	if (spell < 128)
+	{
+		if (b == 0) return (SOUND_WAIL);		/* shriek */
+		if (b == 1) return (SOUND_EVIL);		/* eldritch horror */
+		if (b == 4) return (SOUND_SHOOT);		/* arrow */
+		if (b == 28 || b == 30) return (SOUND_BALL);
+		return (SOUND_BREATH);
+	}
+	if (spell < 160)
+	{
+		if (b <= 8) return (SOUND_BALL);		/* balls */
+		if (b <= 15) return (SOUND_ATK_SPELL);	/* drain, mind blast, wounds */
+		if (b <= 26) return (SOUND_BALL);		/* bolts, missile */
+		return (SOUND_M_SPELL);					/* scare, blind, confuse... */
+	}
+	if (b == 1) return (SOUND_EVIL);			/* hand of doom */
+	if (b == 2 || b == 3) return (SOUND_M_HEAL);
+	if ((b >= 4 && b <= 5) || (b >= 8 && b <= 10)) return (SOUND_TPOTHER);
+	if (b >= 15) return (SOUND_SUMMON);
+	return (SOUND_M_SPELL);
+}
+
+/*
  * Creatures can cast spells, shoot missiles, and breathe.
  *
  * Returns "TRUE" if a spell (or whatever) was (successfully) cast.
@@ -880,6 +910,8 @@ bool make_attack_spell(int m_idx)
 	}
 
 	/* Cast the spell. */
+	sound(monster_spell_sound(thrown_spell));
+
 	switch (thrown_spell)
 	{
 		case 96 + 0:

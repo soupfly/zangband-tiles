@@ -25,6 +25,7 @@ class MainActivity : Activity(), Game.Listener {
         super.onCreate(savedInstanceState)
 
         val libDir = AssetInstaller.install(this)
+        Sfx.init(applicationContext)
 
         gameView = GameView(this)
         bar = LinearLayout(this).apply {
@@ -179,8 +180,14 @@ class MainActivity : Activity(), Game.Listener {
     )
 
     private fun showMoreMenu() {
+        val labels = moreCommands.map { it.first } + (if (Sfx.enabled) "Sound: on (tap to mute)" else "Sound: off (tap to turn on)")
         AlertDialog.Builder(this)
-            .setItems(moreCommands.map { it.first }.toTypedArray()) { _, i ->
+            .setItems(labels.toTypedArray()) { _, i ->
+                if (i == moreCommands.size) {
+                    Sfx.setEnabled(!Sfx.enabled)
+                    Toast.makeText(this, if (Sfx.enabled) "Sound on" else "Sound off", Toast.LENGTH_SHORT).show()
+                    return@setItems
+                }
                 val k = moreCommands[i].second
                 if (k.isEmpty()) gameView.showKeyboard() else Game.keys(k)
             }

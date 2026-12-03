@@ -101,3 +101,17 @@ Problems found only on the real phone, all fixed:
 - Shop help lines ("You may: ESC) ...") are hidden; the buttons do the same.
 - CTX_UNDER 3 = standing on a shop door -> "Enter" button (steps off and back on, using
   CTX_FREEDIR, an empty neighbour direction from the C side). There is no enter-store key.
+
+## 0.3.0: chiptune sound effects
+- `python3 -I tools/make_sfx.py [--preview]` synthesises 64 NES-style effects (pulse, triangle,
+  15-bit LFSR noise, 16 volume steps) into `build/sfx/<SOUND_id>-<name>.wav`;
+  `tools/prepare_android_assets.sh` copies them to `assets/sfx/`. Tweak a sound by editing its
+  line in `SOUNDS` (keys are SOUND_* values from defines.h).
+- Engine: the game already calls `sound()` for player hits/misses/kills, doors, potions, wands,
+  shops and monster melee (via `rbm_info[].sound`). Added: `SOUND_HURT` (65, a monster's plain
+  hit on you, melee1.c), `SOUND_CAST` (66, cmd5.c), and `monster_spell_sound()` in mspells1.c
+  (breath / bolt / summon / heal / curse for every monster spell).
+- Bridge: TERM_XTRA_SOUND -> `Game.onSound(id)` -> `Sfx.play` (SoundPool, 6 streams, same sound
+  at most every 70 ms). Sound id 0 (plain messages) has no file and is ignored.
+- Mute: More -> "Sound: on/off", remembered in prefs "view"/"sound".
+- jnitest's Game.java logs `[snd] id` lines, handy to check which sounds an action makes.
